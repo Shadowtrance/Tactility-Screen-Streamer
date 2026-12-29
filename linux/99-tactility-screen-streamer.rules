@@ -1,0 +1,2 @@
+# Allow non-root USB access to Tactility Screen Streamer (f055:1118).
+SUBSYSTEM=="usb", ATTR{idVendor}=="f055", ATTR{idProduct}=="1118", MODE="0666", TAG+="uaccess"

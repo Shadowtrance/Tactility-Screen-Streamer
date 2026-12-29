@@ -1,0 +1,6 @@
+target/
+release/
+*.log
+/settings.json
+Thumbs.db
+.DS_Store

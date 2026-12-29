@@ -14,6 +14,8 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -28,7 +30,15 @@ jobs:
             binary: target/release/tactility-screen-streamer
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
 
       - name: Check Rust toolchain
         shell: bash
@@ -58,45 +68,29 @@ jobs:
             libegl1-mesa-dev
 
       - name: Test
+        shell: bash
         run: cargo test --locked
 
       - name: Build release
+        shell: bash
         run: cargo build --release --locked
 
       - name: Prepare artifact
         shell: bash
         run: cp "${{ matrix.binary }}" "${{ matrix.artifact }}"
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          path: ${{ matrix.artifact }}
-          if-no-files-found: error
-
-  release:
-    name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: List release files
-        run: ls -l dist
-
-      - name: Publish GitHub release
+      - name: Publish release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          ARTIFACT: ${{ matrix.artifact }}
         run: |
-          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || \
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "Tactility Screen Streamer ${GITHUB_REF_NAME}" \
-              --generate-notes
-          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "Tactility Screen Streamer $TAG" --generate-notes || true
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if gh release view "$TAG" >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          gh release upload "$TAG" "$ARTIFACT" --clobber
